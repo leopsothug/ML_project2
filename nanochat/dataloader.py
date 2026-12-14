@@ -14,13 +14,33 @@ BOS-aligned bestfit packing (unchanged from nanochat):
    - Documents packed using best-fit algorithm to minimize cropping
    - When no document fits remaining space, crops a document to fill exactly
    - 100% utilization (no padding)
+
+Optional: keep the tail of a cropped document (NANOCHAT_PACK_REMAINDER=1)
+   - By default the tail of a cropped document is DISCARDED. A document longer than one row can never "fit", so it
+     is only ever used as filler and most of it is thrown away: that is the ~35% token loss that runs/baseline.sh
+     budgets for ("the packing crops ~35% of tokens, so we need ~2B tokens of documents").
+   - With NANOCHAT_PACK_REMAINDER=1 the tail is pushed back into the document buffer and used by a later row, so
+     long documents are consumed in chunks and ~35% more UNIQUE tokens are trained on at identical FLOPs.
+   - This matters most for small sources: codeparrot's parquet export holds only ~2B tokens in total, so a 25% code
+     share is already 1-2 epochs.
+   - BEHAVIOUR CHANGE: a tail is a plain continuation (no BOS is invented for it), so with the flag on a row may
+     begin mid-document instead of at a BOS token. That is what the standard GPT-2/Llama packing does -- concatenate
+     and cut into fixed blocks -- and it is the price of not throwing a third of the corpus away.
+   - Default is OFF, so the default code path is identical to the starter kit's and the A/B is one env var.
 """
+
+import os
 
 import torch
 import pyarrow.parquet as pq
 
 from nanochat.common import get_dist_info
 from nanochat.dataset import list_parquet_files
+
+# Packing: keep the tail of a cropped document for a later row instead of discarding it (see the module docstring).
+PACK_REMAINDER = os.environ.get("NANOCHAT_PACK_REMAINDER", "0").strip().lower() not in ("", "0", "false", "no")
+MIN_REMAINDER = 16       # tails shorter than this are not worth a buffer slot
+MAX_BUFFER_FACTOR = 2    # safety valve: re-inserted tails may never grow the buffer past this x buffer_size
 
 def _source_batches(name, split, resume_state, tokenizer_batch_size):
     """
@@ -148,6 +168,12 @@ def tokenizing_distributed_data_loader_with_state_bos_bestfit(
                     shortest_idx = min(range(len(doc_buffer)), key=lambda i: len(doc_buffer[i]))
                     doc = doc_buffer.pop(shortest_idx)
                     row_buffer[row_idx, pos:pos + remaining] = torch.tensor(doc[:remaining], dtype=torch.long)
+                    if (PACK_REMAINDER and len(doc) - remaining >= MIN_REMAINDER
+                            and len(doc_buffer) < MAX_BUFFER_FACTOR * buffer_size):
+                        # Keep the tail for a later row instead of discarding it. source_tokens is deliberately NOT
+                        # touched: it counts tokens *pulled* from a source (in refill_buffer), so the mixture shares
+                        # stay correct and no token is counted twice. Tails shrink monotonically => cannot loop.
+                        doc_buffer.append(doc[remaining:])
                     pos += remaining
 
         # Copy to pinned CPU buffer, then single HtoD transfer

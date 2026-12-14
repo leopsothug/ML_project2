@@ -1,0 +1,20 @@
+{
+  "comment": "FULL source set = ours_core.json plus the SELECTED sources. Build only what the current run needs: python -m scripts.prepare_data --config configs/data/ours.json --only web_edu. Filtered sources re-read cached raw shards but re-run dedup + decontamination, which is CPU-hours. web_edu/web_edu_strict need scripts/score_data.py + scripts/make_keeplist.py to have run first. WARNING: a source's spec (including 'notes') is hashed into its fingerprint, so editing any field here forces a full rebuild of that source -- which is exactly why the keep-list hash lives in the notes.",
+  "pretrain": {
+    "fineweb": {"registry": "fineweb", "num_shards": 4},
+    "finemath": {"registry": "finemath", "num_shards": 13},
+    "codeparrot": {"registry": "codeparrot", "num_shards": 10},
+    "web_edu": {"registry": "fineweb", "num_shards": 6, "filter": "my_filters:edu_keep", "data_flops": 5.1e17, "notes": "PLACEHOLDER until scored: replace data_flops and these notes with the line printed by scripts.make_keeplist (model, threshold, keep rate, keep-list sha256)"},
+    "web_edu_strict": {"registry": "fineweb", "num_shards": 6, "filter": "my_filters:edu_keep_strict", "data_flops": 5.1e17, "notes": "PLACEHOLDER until scored: a stricter threshold on the same scoring pass, so it costs no extra data_flops in practice -- replace with the line printed by scripts.make_keeplist"},
+    "web_q": {"registry": "fineweb", "num_shards": 6, "filter": "my_filters:quality_web", "data_flops": 0, "notes": "exp4: the RULE-BASED control for model-based selection -- confidently-English, length-windowed, cross-crawl near-duplicates removed by MinHash sketch. No model, so data_flops 0. Same 6 shards as web_edu so the comparison is over the same documents."},
+    "arith_qa": {"registry": "finemath", "num_shards": 13, "filter": "my_filters:arithmetic_qa", "data_flops": 0, "notes": "exp6: arithmetic-dense subset of FineMath selected by regex (no model, data_flops 0). Targets the `arithmetic` eval subset, for which the catalog has no problems. Documents also appear in 'finemath' (the pipeline dedups within a source only), so using both upweights them deliberately."}
+  },
+  "sft": {
+    "gsm8k": {"registry": "gsm8k"},
+    "mbpp": {"registry": "mbpp"},
+    "tinygsm": {"registry": "tinygsm", "max_docs": 21000},
+    "tinygsm_big": {"registry": "tinygsm", "max_docs": 200000},
+    "magicoder": {"registry": "magicoder"},
+    "smoltalk": {"registry": "smoltalk", "max_docs": 46000}
+  }
+}
