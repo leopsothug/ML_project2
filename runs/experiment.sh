@@ -1,10 +1,11 @@
 #!/bin/bash
 # =============================================================================
-# Experiment runner: rebuilds our model from scratch (data -> tokenizer -> pretraining -> SFT -> eval -> packaging).
-# Defaults = the full run (recipe mathcode_v1, 6800 steps, ~92% of the budget).
+# Experiment runner: rebuilds our model from scratch (data -> tokenizer -> pretraining -> SFT -> optional RL -> eval -> packaging).
+# Defaults = the full run (recipe mathcode_v1, 6800 steps, ~92% of the budget), without RL.
 # Exploration runs override the defaults with environment variables, e.g.:
 #   SKIP_DATA=1 ITERS=2520 MIXTURE=configs/mixtures/grid_math.json TAG=d12_grid_math bash runs/experiment.sh
-#   SKIP_PRETRAIN=1 TAG=d12_mathcode_full SFT_TAG=d12_full_sftB SFT_MIXTURE="gsm8k:4,mbpp:8,tinygsm_big:1,smoltalk:1" bash runs/experiment.sh
+#   SKIP_PRETRAIN=1 TAG=d12_grid_math SFT_TAG=d12_gm_sftB SFT_MIXTURE="gsm8k:4,mbpp:8,tinygsm_big:1,smoltalk:1" bash runs/experiment.sh
+#   ... and RL after the SFT: add RL_MATH_TOKENS=1e7 RL_CODE_TOKENS=1e7 (RL checkpoint: ${SFT_TAG}_rl)
 # =============================================================================
 set -e
 export OMP_NUM_THREADS=1
@@ -17,6 +18,9 @@ SFT_TAG="${SFT_TAG:-$TAG}"                                        # tag of the S
 MIXTURE="${MIXTURE:-configs/mixtures/mathcode_v1.json}"           # pretraining mixture
 ITERS="${ITERS:-6800}"                                            # pretraining steps: 6800 ~ 92% of B, 2520 ~ 34%
 SFT_MIXTURE="${SFT_MIXTURE:-gsm8k:4,mbpp:8,tinygsm:1,smoltalk:1}" # SFT mixture
+RL_MATH_TOKENS="${RL_MATH_TOKENS:-}"                              # RL tokens on math (GSM8K), e.g. 1e7. RL runs only if this
+RL_CODE_TOKENS="${RL_CODE_TOKENS:-}"                              #   or RL_CODE_TOKENS (TinyGSM + MBPP) is set
+RL_TAG="${RL_TAG:-${SFT_TAG}_rl}"                                 # tag of the RL checkpoint
 SKIP_DATA="${SKIP_DATA:-}"             # set to 1 if the data and the tokenizer are already built
 SKIP_PRETRAIN="${SKIP_PRETRAIN:-}"     # set to 1 to reuse an existing base checkpoint $TAG (data, tokenizer, pretraining skipped)
 mkdir -p "$NANOCHAT_BASE_DIR"
@@ -62,6 +66,23 @@ $LAUNCH scripts.chat_sft $SEP \
 # -----------------------------------------------------------------------------
 # Evaluate on the validation suite (greedy decoding) + full budget report
 $LAUNCH scripts.evaluate $SEP --model sft:$SFT_TAG --output results/${SFT_TAG}.json
+FINAL_MODEL="sft:$SFT_TAG"
+FINAL_TAG="$SFT_TAG"
+
+# -----------------------------------------------------------------------------
+# RL (optional, fixed pipeline), from the SFT checkpoint: only if RL_MATH_TOKENS and/or RL_CODE_TOKENS is set
+if [ -n "$RL_MATH_TOKENS$RL_CODE_TOKENS" ]; then
+    # The fixed RL problems (CPU, skipped if already built). Two runs must not build them at the same time:
+    # to launch several RL runs in parallel, build them once before.
+    python -m scripts.prepare_data --rl
+    $LAUNCH scripts.chat_rl $SEP \
+        --model-tag=$SFT_TAG --output-tag=$RL_TAG \
+        --math-tokens=${RL_MATH_TOKENS:-0} --code-tokens=${RL_CODE_TOKENS:-0} \
+        --run=$WANDB_RUN
+    $LAUNCH scripts.evaluate $SEP --model rl:$RL_TAG --output results/${RL_TAG}.json
+    FINAL_MODEL="rl:$RL_TAG"
+    FINAL_TAG="$RL_TAG"
+fi
 
 # Package it like a submission (then fill in its data_card.json)
-python -m scripts.make_submission --model sft:$SFT_TAG --runner runs/experiment.sh --out submission_${SFT_TAG}
+python -m scripts.make_submission --model $FINAL_MODEL --runner runs/experiment.sh --out submission_${FINAL_TAG}
