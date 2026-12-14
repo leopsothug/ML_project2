@@ -64,7 +64,7 @@ def load_scorer(model_id, device, dtype):
     print(f"model {model_id}: {active_params:,} parameters, {model.config.num_labels} label(s), dtype {dtype}")
     return tokenizer, model, active_params
 
-
+@torch.no_grad()
 def score_texts(tokenizer, model, texts, device, max_length):
     """Return (scores float32 [B], tokens_scored int) for a batch of documents."""
     batch = tokenizer(texts, truncation=True, max_length=max_length, padding=True, return_tensors="pt")
