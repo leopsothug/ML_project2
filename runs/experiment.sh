@@ -20,7 +20,7 @@ export OMP_NUM_THREADS=1
 export NANOCHAT_BASE_DIR="${NANOCHAT_BASE_DIR:-$HOME/.cache/nanochat}"
 NPROC="${NPROC:-1}"
 WANDB_RUN="${WANDB_RUN:-dummy}"
-TAG="${TAG:-d12_mathcode_v1}"            # tag of the base checkpoint
+TAG="${TAG:-d12_mathcode_full}"            # tag of the base checkpoint            # tag of the base checkpoint
 SFT_TAG="${SFT_TAG:-$TAG}"             # tag of the SFT checkpoint
 SKIP_PRETRAIN="${SKIP_PRETRAIN:-}"     # set to 1 to reuse an existing base checkpoint $TAG (data, tokenizer, pretraining skipped)
 mkdir -p "$NANOCHAT_BASE_DIR"
@@ -49,7 +49,7 @@ python -m scripts.tok_train
 $LAUNCH scripts.base_train $SEP \
     --depth=12 --max-seq-len=1024 --window-pattern=L \
     --mixture=configs/mixtures/mathcode_v1.json \
-    --num-iterations=2520 \
+    --num-iterations=6800 --save-every=1000 \     #6800 iterations et save every 1000 iterations
     --device-batch-size=32 \
     --model-tag=$TAG --run=$WANDB_RUN
 
