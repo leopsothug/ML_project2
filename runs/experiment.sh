@@ -17,6 +17,8 @@ TAG="${TAG:-d12_full_fm70}"                                   # tag of the base 
 SFT_TAG="${SFT_TAG:-$TAG}"                                        # tag of the SFT checkpoint
 MIXTURE="${MIXTURE:-configs/mixtures/full_fm70.json}"           # pretraining mixture
 ITERS="${ITERS:-6800}"                                            # pretraining steps: 6800 ~ 92% of B, 2520 ~ 34%
+DEPTH="${DEPTH:-12}"                                              # model depth: 12 (110M scaling params), 14 (164M), 16 (235M)
+DEVICE_BATCH="${DEVICE_BATCH:-32}"                                # sequences per GPU micro-batch: 16 for d14/d16 (40 GB GPU)
 SFT_MIXTURE="${SFT_MIXTURE:-gsm8k:4,mbpp:8,tinygsm:1,smoltalk:1}" # SFT mixture
 RL_MATH_TOKENS="${RL_MATH_TOKENS:-}"                              # RL tokens on math (GSM8K), e.g. 1e7. RL runs only if this
 RL_CODE_TOKENS="${RL_CODE_TOKENS:-}"                              #   or RL_CODE_TOKENS (TinyGSM + MBPP) is set
@@ -46,10 +48,10 @@ fi
 # -----------------------------------------------------------------------------
 # Pretraining: d12 (110M scaling params), context 1024
 $LAUNCH scripts.base_train $SEP \
-    --depth=12 --max-seq-len=1024 --window-pattern=L \
+    --depth=$DEPTH --max-seq-len=1024 --window-pattern=L \
     --mixture=$MIXTURE \
     --num-iterations=$ITERS --save-every=1000 \
-    --device-batch-size=32 \
+    --device-batch-size=$DEVICE_BATCH \
     --model-tag=$TAG --run=$WANDB_RUN
 
 fi
@@ -59,7 +61,7 @@ fi
 $LAUNCH scripts.chat_sft $SEP \
     --model-tag=$TAG --output-tag=$SFT_TAG \
     --mixture="$SFT_MIXTURE" \
-    --device-batch-size=32 \
+    --device-batch-size=$DEVICE_BATCH \
     --val-every=0 --save-every=25 \
     --run=$WANDB_RUN
 
