@@ -225,6 +225,24 @@ def arithmetic_qa(document, record):
 
 
 # -----------------------------------------------------------------------------
+# 5) Leo's first filters (configs/data/mathcode_v1/v2/v3.json and the ablations): web_hq, codeparrot, finemath_big,
+# codeparrot_big. Kept verbatim (NOT wrapped in @_safe) so those sources rebuild to the same fingerprints.
+# Not used by our final model (configs/data/final.json). Careful: web_quality (here) != quality_web (section 3).
+
+def web_quality(document, record):
+    # FineWeb : garder les pages clairement en anglais et assez longues
+    return record["language_score"] >= 0.9 and record["token_count"] >= 200
+
+def clean_code(document, record):
+    # CodeParrot : garder les fichiers de taille raisonnable, sans lignes géantes
+    # (souvent des données ou du code généré), et qui définissent des fonctions
+    lines = document.splitlines()
+    if not (20 <= len(lines) <= 1000):
+        return False
+    return max(len(l) for l in lines) <= 200 and "def " in document
+
+
+# -----------------------------------------------------------------------------
 if __name__ == "__main__":
     # Self-test of the regexes, the sketch and the key, so a typo cannot silently empty a source:
     #   python my_filters.py
@@ -259,5 +277,7 @@ if __name__ == "__main__":
     assert _dp.load_filter("my_filters:edu_keep_strict").__name__ == "keeplist[web_edu_strict]"
     assert callable(_dp.load_filter("my_filters:quality_web"))
     assert callable(_dp.load_filter("my_filters:arithmetic_qa"))
+    assert callable(_dp.load_filter("my_filters:web_quality"))
+    assert callable(_dp.load_filter("my_filters:clean_code"))
     assert _failures == {}, f"a filter raised during the self-test: {_failures}"
     print("my_filters self-test: all checks passed")
