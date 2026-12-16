@@ -24,7 +24,7 @@ for MIXTURE in "${MIXTURES[@]}"; do
   tag="d${DEPTH:-12}_$(basename "$MIXTURE" .json)"
   [ -f "results/$tag.json" ] && continue   # already done
   MIXTURE="$MIXTURE" TAG="$tag" bash runs/experiment.sh > "logs/$tag.log" 2>&1 \
-    && export SKIP_DATA=1 || echo "FAILED: $tag"
+
 done
 
 python -m scripts.collect_results
