@@ -31,8 +31,8 @@ SKIP_PRETRAIN="${SKIP_PRETRAIN:-}"
 mkdir -p "$NANOCHAT_BASE_DIR" results
 
 # ---- the recipe under test ----------------------------------------------------------------------------------
-# >>> EDIT AFTER THE EARLIER RUNS: set this to the best pretraining mixture found so far (exp2-exp5). <<<
-WINNER_MIXTURE="fineweb:0.35,finemath:0.40,codeparrot:0.25"
+# EDIT AFTER THE EARLIER RUNS
+WINNER_MIXTURE="web_q:0.35,finemath:0.40,codeparrot:0.25"
 PRETRAIN_MIXTURE="${WINNER_MIXTURE},arith_qa:0.05"
 SFT_MIXTURE="gsm8k:4,mbpp:8,tinygsm:1,smoltalk:1"   # unchanged from exp1
 export NANOCHAT_PACK_REMAINDER=0   # nanochat/dataloader.py: keep the tails of cropped documents?

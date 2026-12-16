@@ -1,0 +1,6 @@
+{
+  "comment": "Ablation: CodeParrot without our clean_code filter (same 4 files as the codeparrot source)",
+  "pretrain": {
+    "codeparrot_raw": {"registry": "codeparrot", "num_shards": 4}
+  }
+}
