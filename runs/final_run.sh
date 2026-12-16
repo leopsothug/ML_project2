@@ -15,8 +15,8 @@ NPROC="${NPROC:-1}"
 WANDB_RUN="${WANDB_RUN:-dummy}"
 TAG="${TAG:-final_exp6}"                                   # tag of the base checkpoint
 SFT_TAG="${SFT_TAG:-$TAG}"      
-WINNER_MIXTURE="web_q:0.35,finemath:0.40,codeparrot:0.25"
-PRETRAIN_MIXTURE="${WINNER_MIXTURE},arith_qa:0.05"                                  # tag of the SFT checkpoint
+WINNER_MIXTURE="web_q:0.3,finemath:0.3,codeparrot:0.4"
+PRETRAIN_MIXTURE="${WINNER_MIXTURE}"                                  # tag of the SFT checkpoint
 
 ITERS="${ITERS:-6800 }"                                            # pretraining steps: 6800 ~ 92% of B, 2520 ~ 34%
 DEPTH="${DEPTH:-12}"                                              # model depth: 12 (110M scaling params), 14 (164M), 16 (235M)
@@ -41,7 +41,7 @@ if [ -z "$SKIP_PRETRAIN" ]; then
 if [ -z "$SKIP_DATA" ]; then
 # -----------------------------------------------------------------------------
 # Data, built with the standard pipeline (dedup + decontamination + manifests): configs/data/mathcode_v3.json
-python -m scripts.prepare_data --config configs/data/mathcode_v3.json
+python -m scripts.prepare_data --config configs/data/ours.json
 
 # Tokenizer: the fixed one (BPE, 32K vocab, ~2B characters of fineweb), the same for every team (CPU, free)
 python -m scripts.tok_train
