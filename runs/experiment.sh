@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # Experiment runner: rebuilds our model from scratch (data -> tokenizer -> pretraining -> SFT -> optional RL -> eval -> packaging).
-# Defaults = the full run (data mathcode_v3, mixture full_fm70, 6800 steps, ~92% of the budget), without RL.
+# Defaults = our submitted model: data ours.json, mixture final_code40_webq, 6800 steps, SFT with MetaMathQA 0.2, RL on 3e7 math tokens (~96% of the budget).
 # Exploration runs override the defaults with environment variables, e.g.:
 #   SKIP_DATA=1 ITERS=2520 MIXTURE=configs/mixtures/grid_math.json TAG=d12_grid_math bash runs/experiment.sh
 #   SKIP_PRETRAIN=1 TAG=d12_grid_math SFT_TAG=d12_gm_sftB SFT_MIXTURE="gsm8k:4,mbpp:8,tinygsm_big:1,smoltalk:1" bash runs/experiment.sh
@@ -13,14 +13,14 @@ export PYTHONUNBUFFERED=1
 export NANOCHAT_BASE_DIR="${NANOCHAT_BASE_DIR:-$HOME/.cache/nanochat}"
 NPROC="${NPROC:-1}"
 WANDB_RUN="${WANDB_RUN:-dummy}"
-TAG="${TAG:-}"                                   # tag of the base checkpoint
+TAG="${TAG:-final}"                                               # tag of the base checkpoint
 SFT_TAG="${SFT_TAG:-$TAG}"                                        # tag of the SFT checkpoint
-MIXTURE="${MIXTURE:-configs/mixtures/full_fm70.json}"           # pretraining mixture
-ITERS="${ITERS:-2520 }"                                           
+MIXTURE="${MIXTURE:-configs/mixtures/final_code40_webq.json}"     # pretraining mixture
+ITERS="${ITERS:-6800}"                                            # pretraining steps: 6800 ~ 92% of B
 DEPTH="${DEPTH:-12}"                                              # model depth: 12 (110M scaling params), 14 (164M), 16 (235M)
 DEVICE_BATCH="${DEVICE_BATCH:-32}"                                # sequences per GPU micro-batch: 16 for d14/d16 (40 GB GPU)
-SFT_MIXTURE="${SFT_MIXTURE:-gsm8k:4,mbpp:8,tinygsm:1,smoltalk:1}" # SFT mixture
-RL_MATH_TOKENS="${RL_MATH_TOKENS:-}"                              # RL tokens on math (GSM8K), e.g. 1e7. RL runs only if this
+SFT_MIXTURE="${SFT_MIXTURE:-gsm8k:4,mbpp:8,tinygsm_big:1,metamathqa:0.2,smoltalk:1}" # SFT mixture
+RL_MATH_TOKENS="${RL_MATH_TOKENS:-3e7}"                           # RL tokens on math (GSM8K). RL runs only if this
 RL_CODE_TOKENS="${RL_CODE_TOKENS:-}"                              #   or RL_CODE_TOKENS (TinyGSM + MBPP) is set
 RL_TAG="${RL_TAG:-${SFT_TAG}_rl}"                                 # tag of the RL checkpoint
 SKIP_DATA="${SKIP_DATA:-}"             # set to 1 if the data and the tokenizer are already built
@@ -38,9 +38,8 @@ if [ "$NPROC" -gt 1 ]; then LAUNCH="torchrun --standalone --nproc_per_node=$NPRO
 if [ -z "$SKIP_PRETRAIN" ]; then
 if [ -z "$SKIP_DATA" ]; then
 # -----------------------------------------------------------------------------
-# Data, built with the standard pipeline (dedup + decontamination + manifests): configs/data/mathcode_v3.json
-python -m scripts.prepare_data --config configs/data/mathcode_v3.json
-
+# Data, built with the standard pipeline (dedup + decontamination + manifests): only the sources our model uses
+python -m scripts.prepare_data --config configs/data/ours.json --only fineweb,web_q,finemath,codeparrot,gsm8k,mbpp,tinygsm_big,metamathqa,smoltalk
 # Tokenizer: the fixed one (BPE, 32K vocab, ~2B characters of fineweb), the same for every team (CPU, free)
 python -m scripts.tok_train
 fi

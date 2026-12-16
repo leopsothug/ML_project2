@@ -15,6 +15,7 @@
     "tinygsm": {"registry": "tinygsm", "max_docs": 21000},
     "tinygsm_big": {"registry": "tinygsm", "max_docs": 200000},
     "magicoder": {"registry": "magicoder"},
-    "smoltalk": {"registry": "smoltalk", "max_docs": 46000}
+    "smoltalk": {"registry": "smoltalk", "max_docs": 46000},
+    "metamathqa": {"registry": "metamathqa"}
   }
 }
