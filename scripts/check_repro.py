@@ -158,26 +158,32 @@ def main():
             seen.add((kind, name))
             ref = manifest(args.ref, kind, name)
             new = manifest(args.new, kind, name) if args.new else None
-            spec_ok = ref is not None and canon(ref["spec"]) == canon(spec)
             ref_fp = ref["fingerprint"] if ref else None
             led_fp = ledger_fps.get((kind, name))
-            target = led_fp or ref_fp
-            led = "-" if led_fp is None else ("OK" if led_fp == ref_fp else "DIFF")
-            if args.new:
-                new_status = "not built" if new is None else ("OK" if new["fingerprint"] == target else "DIFF")
-            else:
-                new_status = "-"
-            counts = f"{ref['counts']['train']:,}" if ref else "?"
-            counts += f" / {new['counts']['train']:,}" if new else ""
-            print(f"  {kind:<8} {name:<14} {'OK' if spec_ok else ('MISSING' if ref is None else 'DIFF'):<9} "
-                  f"{(ref_fp or '-')[:12]:<13} {led:<8} {(new['fingerprint'][:12] if new else '-'):<13} {new_status:<9} {counts}")
+            target = led_fp or ref_fp  # the fingerprint a rebuild must reproduce (None: a source the original never had)
             if ref is None:
-                problems.append(f"{kind}/{name}: no manifest in --ref (cannot compare)")
-            elif not spec_ok:
+                # not in the original base dir: a NEW source (fine), unless the original model was trained on it
+                spec_col = "NEW" if led_fp is None else "MISSING"
+            else:
+                spec_col = "OK" if canon(ref["spec"]) == canon(spec) else "DIFF"
+            led = "-" if (led_fp is None or ref is None) else ("OK" if led_fp == ref_fp else "DIFF")
+            if not args.new:
+                new_status = "-"
+            elif target is None:
+                new_status = "built" if new is not None else "not built"
+            else:
+                new_status = "not built" if new is None else ("OK" if new["fingerprint"] == target else "DIFF")
+            counts = f"{ref['counts']['train']:,}" if ref else "-"
+            counts += f" / {new['counts']['train']:,}" if new else ""
+            print(f"  {kind:<8} {name:<14} {spec_col:<9} "
+                  f"{(ref_fp or '-')[:12]:<13} {led:<8} {(new['fingerprint'][:12] if new else '-'):<13} {new_status:<9} {counts}")
+            if spec_col == "MISSING":
+                problems.append(f"{kind}/{name}: the original model was trained on it, but --ref has no manifest (cannot compare)")
+            elif spec_col == "DIFF":
                 problems.append(f"{kind}/{name}: spec differs from the original\n      config:   {canon(spec)}\n      original: {canon(ref['spec'])}")
             if led == "DIFF":
                 problems.append(f"{kind}/{name}: the --ref source was REBUILT after the model was trained (manifest {ref_fp[:12]} != ledger {led_fp[:12]})")
-            if new_status in ("DIFF", "not built"):
+            if target is not None and new_status in ("DIFF", "not built"):
                 problems.append(f"{kind}/{name}: rebuilt source {new_status} (expected fingerprint {(target or '?')[:12]})")
             if ref and new and new_status == "DIFF":
                 problems[-1] += f"\n      counts original {ref['counts']}\n      counts rebuild  {new['counts']}"
