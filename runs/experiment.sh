@@ -1,11 +1,17 @@
 #!/bin/bash
 # =============================================================================
-# Experiment runner: rebuilds our model from scratch (data -> tokenizer -> pretraining -> SFT -> optional RL -> eval -> packaging).
-# Defaults = the full run (data mathcode_v3, mixture full_fm70, 6800 steps, ~92% of the budget), without RL.
+# Experiment runner: rebuilds our model from scratch (data -> tokenizer -> pretraining -> SFT -> RL -> eval -> packaging).
+# Defaults = our FINAL model (b_mm02: 41.8 on the validation suite, ~95.7% of the budget). Run it with no variable:
+#   bash runs/experiment.sh
+#   data      configs/data/final.json (each spec copied verbatim from the sources the model was trained on)
+#   pretrain  d12, 6800 steps, configs/mixtures/final.json (web_q 0.3, finemath 0.3, codeparrot 0.4)
+#   SFT       gsm8k:4,mbpp:8,tinygsm_big:1,metamathqa:0.2,smoltalk:1
+#   RL        3e7 tokens of math (GSM8K), no code RL
 # Exploration runs override the defaults with environment variables, e.g.:
-#   SKIP_DATA=1 ITERS=2520 MIXTURE=configs/mixtures/grid_math.json TAG=d12_grid_math bash runs/experiment.sh
+#   SKIP_DATA=1 ITERS=2520 MIXTURE=configs/mixtures/grid_math.json TAG=d12_grid_math SKIP_RL=1 bash runs/experiment.sh
 #   SKIP_PRETRAIN=1 TAG=d12_grid_math SFT_TAG=d12_gm_sftB SFT_MIXTURE="gsm8k:4,mbpp:8,tinygsm_big:1,smoltalk:1" bash runs/experiment.sh
-#   ... and RL after the SFT: add RL_MATH_TOKENS=1e7 RL_CODE_TOKENS=1e7 (RL checkpoint: ${SFT_TAG}_rl)
+#   ... RL after the SFT: RL_MATH_TOKENS / RL_CODE_TOKENS (RL checkpoint: ${SFT_TAG}_rl); SKIP_RL=1 stops after the SFT
+#   DATA_ONLY=1 stops after the data and the tokenizer (e.g. to build them in a CPU-only job first)
 # =============================================================================
 set -e
 export OMP_NUM_THREADS=1
@@ -13,18 +19,21 @@ export PYTHONUNBUFFERED=1
 export NANOCHAT_BASE_DIR="${NANOCHAT_BASE_DIR:-$HOME/.cache/nanochat}"
 NPROC="${NPROC:-1}"
 WANDB_RUN="${WANDB_RUN:-dummy}"
-TAG="${TAG:-d12_full_fm70}"                                   # tag of the base checkpoint
+DATA_CONFIG="${DATA_CONFIG:-configs/data/final.json}"             # data sources to build
+TAG="${TAG:-d12_final}"                                           # tag of the base checkpoint
 SFT_TAG="${SFT_TAG:-$TAG}"                                        # tag of the SFT checkpoint
-MIXTURE="${MIXTURE:-configs/mixtures/full_fm70.json}"           # pretraining mixture
+MIXTURE="${MIXTURE:-configs/mixtures/final.json}"                 # pretraining mixture
 ITERS="${ITERS:-6800}"                                            # pretraining steps: 6800 ~ 92% of B, 2520 ~ 34%
 DEPTH="${DEPTH:-12}"                                              # model depth: 12 (110M scaling params), 14 (164M), 16 (235M)
 DEVICE_BATCH="${DEVICE_BATCH:-32}"                                # sequences per GPU micro-batch: 16 for d14/d16 (40 GB GPU)
-SFT_MIXTURE="${SFT_MIXTURE:-gsm8k:4,mbpp:8,tinygsm:1,smoltalk:1}" # SFT mixture
-RL_MATH_TOKENS="${RL_MATH_TOKENS:-}"                              # RL tokens on math (GSM8K), e.g. 1e7. RL runs only if this
-RL_CODE_TOKENS="${RL_CODE_TOKENS:-}"                              #   or RL_CODE_TOKENS (TinyGSM + MBPP) is set
+SFT_MIXTURE="${SFT_MIXTURE:-gsm8k:4,mbpp:8,tinygsm_big:1,metamathqa:0.2,smoltalk:1}" # SFT mixture
+RL_MATH_TOKENS="${RL_MATH_TOKENS:-3e7}"                           # RL tokens on math (GSM8K)
+RL_CODE_TOKENS="${RL_CODE_TOKENS:-}"                              # RL tokens on code (TinyGSM + MBPP): none in the final model
 RL_TAG="${RL_TAG:-${SFT_TAG}_rl}"                                 # tag of the RL checkpoint
+SKIP_RL="${SKIP_RL:-}"                 # set to 1 to stop after the SFT (no RL)
 SKIP_DATA="${SKIP_DATA:-}"             # set to 1 if the data and the tokenizer are already built
 SKIP_PRETRAIN="${SKIP_PRETRAIN:-}"     # set to 1 to reuse an existing base checkpoint $TAG (data, tokenizer, pretraining skipped)
+DATA_ONLY="${DATA_ONLY:-}"             # set to 1 to stop after the data and the tokenizer
 mkdir -p "$NANOCHAT_BASE_DIR"
 
 # Python environment (uv)
@@ -38,12 +47,15 @@ if [ "$NPROC" -gt 1 ]; then LAUNCH="torchrun --standalone --nproc_per_node=$NPRO
 if [ -z "$SKIP_PRETRAIN" ]; then
 if [ -z "$SKIP_DATA" ]; then
 # -----------------------------------------------------------------------------
-# Data, built with the standard pipeline (dedup + decontamination + manifests): configs/data/mathcode_v3.json
-python -m scripts.prepare_data --config configs/data/mathcode_v3.json
+# Data, built with the standard pipeline (dedup + decontamination + manifests). Sources already built with the same
+# spec are skipped by the pipeline itself.
+python -m scripts.prepare_data --config $DATA_CONFIG
 
-# Tokenizer: the fixed one (BPE, 32K vocab, ~2B characters of fineweb), the same for every team (CPU, free)
-python -m scripts.tok_train
+# Tokenizer: the fixed one (BPE, 32K vocab, ~2B characters of fineweb), the same for every team (CPU, free).
+# Deterministic, so it is only trained if absent (delete $NANOCHAT_BASE_DIR/tokenizer to force a retrain).
+[ -f "$NANOCHAT_BASE_DIR/tokenizer/token_bytes.pt" ] || python -m scripts.tok_train
 fi
+if [ -n "$DATA_ONLY" ]; then echo ">>> DATA_ONLY: data and tokenizer built in $NANOCHAT_BASE_DIR, stopping here"; exit 0; fi
 
 # -----------------------------------------------------------------------------
 # Pretraining: d12 (110M scaling params), context 1024
@@ -72,8 +84,8 @@ FINAL_MODEL="sft:$SFT_TAG"
 FINAL_TAG="$SFT_TAG"
 
 # -----------------------------------------------------------------------------
-# RL (optional, fixed pipeline), from the SFT checkpoint: only if RL_MATH_TOKENS and/or RL_CODE_TOKENS is set
-if [ -n "$RL_MATH_TOKENS$RL_CODE_TOKENS" ]; then
+# RL (fixed pipeline), from the SFT checkpoint: unless SKIP_RL=1, and only if RL_MATH_TOKENS and/or RL_CODE_TOKENS is set
+if [ -z "$SKIP_RL" ] && [ -n "$RL_MATH_TOKENS$RL_CODE_TOKENS" ]; then
     # The fixed RL problems (CPU, skipped if already built). Two runs must not build them at the same time:
     # to launch several RL runs in parallel, build them once before.
     python -m scripts.prepare_data --rl

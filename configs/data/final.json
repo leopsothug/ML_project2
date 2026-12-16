@@ -1,0 +1,16 @@
+{
+  "comment": "Data of our FINAL model (b_mm02). Each spec is copied VERBATIM from the config its source was built with (configs/data/ours.json: fineweb, web_q, finemath, codeparrot, gsm8k, mbpp, tinygsm_big, smoltalk; configs/data/mathcode_v2.json: metamathqa). A source's spec, notes included, is hashed into its fingerprint: do not edit any field. Check a rebuild against the original with scripts/check_repro.py.",
+  "pretrain": {
+    "fineweb": {"registry": "fineweb", "num_shards": 4},
+    "web_q": {"registry": "fineweb", "num_shards": 6, "filter": "my_filters:quality_web", "data_flops": 0, "notes": "exp4: the RULE-BASED control for model-based selection -- confidently-English, length-windowed, cross-crawl near-duplicates removed by MinHash sketch. No model, so data_flops 0. Same 6 shards as web_edu so the comparison is over the same documents."},
+    "finemath": {"registry": "finemath", "num_shards": 13},
+    "codeparrot": {"registry": "codeparrot", "num_shards": 10}
+  },
+  "sft": {
+    "gsm8k": {"registry": "gsm8k"},
+    "mbpp": {"registry": "mbpp"},
+    "tinygsm_big": {"registry": "tinygsm", "max_docs": 200000},
+    "metamathqa": {"registry": "metamathqa"},
+    "smoltalk": {"registry": "smoltalk", "max_docs": 46000}
+  }
+}
