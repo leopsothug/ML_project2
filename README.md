@@ -1,3 +1,44 @@
+# Build your own LLM under a compute budget: ML_project2_Group_191
+
+Viktor Karlsson, Léo Descombes, Hector Andres Mir (CS-433, EPFL, 2026)
+
+## Reproduce our submitted model
+
+```bash
+export NANOCHAT_BASE_DIR=/path/to/a/fresh/directory
+NPROC=1 bash runs/experiment.sh
+```
+
+With no options, `runs/experiment.sh` rebuilds our submitted model from scratch, in about 7 hours on one A100:
+
+1. builds the data sources we use from `configs/data/ours.json`: fineweb (for the tokenizer), web_q, finemath, codeparrot, gsm8k, mbpp, tinygsm_big, metamathqa and smoltalk;
+2. trains the fixed tokenizer;
+3. pretrains a d12 model for 6800 steps on `configs/mixtures/final_code40_webq.json` (web_q 0.3, finemath 0.3, codeparrot 0.4);
+4. fine-tunes on `gsm8k:4,mbpp:8,tinygsm_big:1,metamathqa:0.2,smoltalk:1`;
+5. runs the fixed RL stage on 3e7 math tokens and no code tokens;
+6. evaluates on the validation suite and packages the model with `make_submission`.
+
+Validation score: 41.81. Compute: 95.61% of the budget. A from-scratch rerun rebuilt all data sources with identical fingerprints.
+
+## What we added to the starter kit
+
+- `my_filters.py`: our selection filters. `quality_web` is the rule-based web filter used by the final model. The others were tested during exploration.
+- `configs/data/ours.json`: the data config of all the sources we built.
+- `configs/mixtures/`: the pretraining mixtures of our experiments, and the final one.
+- `runs/exp*.sh`: the runners of our pretraining experiments.
+- `scripts/score_data.py`: scores FineWeb pages with the FineWeb-Edu classifier, for the model-based filter we tested.
+- `scripts/collect_results.py`: gathers the evaluation results into one table, the ablation table of the report.
+- `scripts/diagnose.py`: per-subset error analysis, from the raw outputs of the model.
+- `nanochat/dataloader.py`: an optional change that keeps the end of documents cut during packing. It is turned on with `NANOCHAT_PACK_REMAINDER=1`, and is off by default.
+
+Our exploration runs reuse `runs/experiment.sh` and override its defaults with environment variables such as `TAG`, `MIXTURE`, `ITERS`, `SFT_MIXTURE` and `RL_MATH_TOKENS`.
+
+None of the files listed in rule 7 of the project were modified.
+
+___________________________________________________________________________________
+
+*The rest of this file is the documentation of the starter kit provided by the course.*
+
 # CS-433 Project 2, Option A: Compute-Limited LLM Training for Math & Code
 
 You get a fixed compute budget, counted in FLOPs, and an empty model. With that budget you train a small
