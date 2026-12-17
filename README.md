@@ -31,7 +31,18 @@ Validation score: 41.81. Compute: 95.61% of the budget. A from-scratch rerun reb
 - `scripts/diagnose.py`: per-subset error analysis, from the raw outputs of the model.
 - `nanochat/dataloader.py`: an optional change that keeps the end of documents cut during packing. It is turned on with `NANOCHAT_PACK_REMAINDER=1`, and is off by default.
 
-Our exploration runs reuse `runs/experiment.sh` and override its defaults with environment variables such as `TAG`, `MIXTURE`, `ITERS`, `SFT_MIXTURE` and `RL_MATH_TOKENS`.
+The runner packages the model in `submission_final_rl/` and writes the validation scores to `results/`.
+
+## Reproduce the experiments of the report
+
+- Pretraining experiments E2 to E8: each has its own runner, `runs/exp*.sh` (E1 is `runs/baseline.sh`).
+- Mixture grid E9 to E16: `runs/experiment.sh` with `ITERS=2520` and a mixture of `configs/mixtures/exp*.json`, on the sources of `configs/data/mathcode_v3.json`.
+- Post-training experiments: `runs/experiment.sh` on an existing pretrained model, for example
+
+```bash
+SKIP_PRETRAIN=1 TAG=<pretrained model> SFT_TAG=<name> \
+  SFT_MIXTURE="gsm8k:4,mbpp:8,tinygsm_big:1,metamathqa:0.1,smoltalk:1" RL_MATH_TOKENS=1e7 bash runs/experiment.sh
+```
 
 None of the files listed in rule 7 of the project were modified.
 
