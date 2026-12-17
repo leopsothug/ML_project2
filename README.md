@@ -33,6 +33,18 @@ Validation score: 41.81. Compute: 95.61% of the budget. A from-scratch rerun reb
 
 The runner packages the model in `submission_final_rl/` and writes the validation scores to `results/`.
 
+## The submitted model
+
+The packaged model (757 MB) is above the GitHub file limit, so it is not in this repository. It is stored on the course cluster in `/scratch/hmir/submission_b_mm02` (storage of group g14); any download link is given in our report.
+
+It was created by `scripts/make_submission.py` and contains the checkpoint with its compute ledger and tokenizer (`policy/`), the data manifest, the data card, a copy of the experiment runner and `submission.json`. From the root of the repository, the official evaluation is:
+
+```bash
+python -m scripts.evaluate --submission submission_b_mm02/
+```
+
+It prints a final score of 41.81 on the validation suite and a total compute of 95.61% of the budget (status: OK, within budget).
+
 ## Reproduce the experiments of the report
 
 - Pretraining experiments E2 to E8: each has its own runner, `runs/exp*.sh` (E1 is `runs/baseline.sh`).
